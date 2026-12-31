@@ -1,10 +1,10 @@
 import { API } from "@typescript/native/unstable/sync";
 import { join } from "path";
 
-import { createZodSchemaConverter } from "./zodSchema";
+import { createZodSchemaConverter, type ZodSchemaConverterOptions } from "./zodSchema";
 
 /** Converts the `Wire` type alias declared in a virtual module. */
-const wireToZodSchema = (source: string): string => {
+const wireToZodSchema = (source: string, options?: ZodSchemaConverterOptions): string => {
   const directory = join(import.meta.dirname, "..", "test");
   const filePath = join(directory, "wire.virtual.ts");
   const configPath = join(directory, "tsconfig.wire.virtual.json");
@@ -16,7 +16,7 @@ const wireToZodSchema = (source: string): string => {
   try {
     const { checker } = api.updateSnapshot({ openProjects: [configPath] }).getProject(configPath)!;
     const type = checker.getTypeAtPosition(filePath, source.indexOf("Wire"))!;
-    return createZodSchemaConverter(checker)(type);
+    return createZodSchemaConverter(checker, options)(type);
   } finally {
     api.close();
   }
@@ -42,5 +42,21 @@ describe("createZodSchemaConverter", () => {
     const schema = wireToZodSchema("type Wire = { id: ObjectId }; declare class ObjectId {}");
 
     expect(schema).toBe("z.strictObject({ id: z.string() })");
+  });
+
+  it("throws when a schema type cannot be converted", () => {
+    expect(() => wireToZodSchema("type Wire = { unresolved: any }")).toThrow(/Cannot generate a Zod schema/);
+  });
+
+  it("emits z.unknown() and warns instead of throwing when onUnresolved is 'warn'", () => {
+    const warnings: string[] = [];
+    const schema = wireToZodSchema("type Wire = { known: string; unresolved: any }", {
+      onUnresolved: "warn",
+      onWarning: (message) => warnings.push(message),
+    });
+
+    expect(schema).toBe("z.strictObject({ known: z.string(), unresolved: z.unknown() })");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("Cannot generate a Zod schema for any");
   });
 });

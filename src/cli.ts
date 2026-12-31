@@ -45,6 +45,7 @@ const generateRoutes = async (config: RouteConfig, contractCache?: RouteContract
       config.contracts !== false,
       resolveContractMode(config) === "external",
       contractCache,
+      config.onUnresolvedSchema,
     );
 
     // Generate TypeScript code
