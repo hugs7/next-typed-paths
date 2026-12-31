@@ -1,6 +1,7 @@
-import { API } from "@typescript/native/unstable/sync";
+import { API } from "@typescript/native/sync";
 import { join } from "path";
 
+import { virtualFileSystem } from "./utils";
 import { createZodSchemaConverter, type ZodSchemaConverterOptions } from "./zodSchema";
 
 /** Converts the `Wire` type alias declared in a virtual module. */
@@ -11,10 +12,10 @@ const wireToZodSchema = (source: string, options?: ZodSchemaConverterOptions): s
   const config = JSON.stringify({ compilerOptions: { strict: true }, files: [filePath] });
   const api = new API({
     cwd: directory,
-    fs: { readFile: (fileName) => (fileName === filePath ? source : fileName === configPath ? config : undefined) },
+    fs: virtualFileSystem({ [filePath]: source, [configPath]: config }),
   });
   try {
-    const { checker } = api.updateSnapshot({ openProjects: [configPath] }).getProject(configPath)!;
+    const { checker } = api.createSnapshot({ openProjects: [configPath] }).getConfiguredProject(configPath)!;
     const type = checker.getTypeAtPosition(filePath, source.indexOf("Wire"))!;
     return createZodSchemaConverter(checker, options)(type);
   } finally {

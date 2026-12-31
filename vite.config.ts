@@ -86,7 +86,8 @@ export default defineConfig({
       platform: "node",
       external: [
         ...builtinModules.flatMap((name) => [name, `node:${name}`]),
-        "@typescript/native/unstable/sync",
+        "@typescript/native/fs",
+        "@typescript/native/sync",
         "axios",
         "chokidar",
         "commander",

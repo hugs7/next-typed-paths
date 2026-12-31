@@ -5,7 +5,7 @@ import {
   type Type,
   TypeFlags,
   type TypeReference,
-} from "@typescript/native/unstable/sync";
+} from "@typescript/native/sync";
 
 import type { UnresolvedSchemaMode } from "@/types";
 
