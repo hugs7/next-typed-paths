@@ -1,7 +1,8 @@
-import { API, type Checker, type Type, TypeFlags } from "@typescript/native/unstable/sync";
+import { API, type Checker, type Type, TypeFlags } from "@typescript/native/sync";
 import { basename, dirname, join, relative } from "path";
 
 import type { UnresolvedSchemaMode } from "@/types";
+import { virtualFileSystem } from "@/utils";
 import { createZodSchemaConverter } from "@/zodSchema";
 
 const TYPE_HELPERS = `
@@ -118,13 +119,11 @@ export const resolveRouteContractsSchemas = (
   // resolution probes far more files than it reads.
   const api = new API({
     cwd: dirname(configPath),
-    fs: {
-      readFile: (fileName) => (fileName === helperPath ? helper : fileName === configPath ? config : undefined),
-    },
+    fs: virtualFileSystem({ [helperPath]: helper, [configPath]: config }),
   });
 
   try {
-    const project = api.updateSnapshot({ openProjects: [configPath] }).getProject(configPath);
+    const project = api.createSnapshot({ openProjects: [configPath] }).getConfiguredProject(configPath);
     if (!project) throw new Error(`Failed to load a TypeScript project for ${configPath}`);
     const { checker } = project;
     const toZodSchema = createZodSchemaConverter(checker, { onUnresolved: onUnresolvedSchema });
