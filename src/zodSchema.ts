@@ -7,22 +7,40 @@ import {
   type TypeReference,
 } from "@typescript/native/unstable/sync";
 
+import type { UnresolvedSchemaMode } from "@/types";
+
 const propertyKey = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name));
 
 const literalSchema = (value: string | number | boolean): string => `z.literal(${JSON.stringify(value)})`;
 
 export type ZodSchemaConverter = (type: Type) => string;
 
+export type ZodSchemaConverterOptions = {
+  /** How to handle a type that can't be converted. `warn` emits `z.unknown()` instead of throwing. Defaults to `error`. */
+  onUnresolved?: UnresolvedSchemaMode;
+  /** Called when a type is replaced with `z.unknown()`. Defaults to `console.warn`. */
+  onWarning?: (message: string) => void;
+};
+
 /**
  * Creates a converter from resolved TypeScript wire types to equivalent generated Zod schemas.
  * Conversions are memoized by type id, so types shared between contracts are converted once.
  *
  * @param checker - Checker of the program the types belong to
+ * @param options - How to handle types that can't be converted
  * @returns A function converting a type to Zod schema source
  */
-export const createZodSchemaConverter = (checker: Checker): ZodSchemaConverter => {
+export const createZodSchemaConverter = (
+  checker: Checker,
+  { onUnresolved = "error", onWarning = console.warn }: ZodSchemaConverterOptions = {},
+): ZodSchemaConverter => {
   const memo = new Map<number, string>();
   const inProgress = new Set<number>();
+
+  const warn = (error: unknown): void => {
+    const message = error instanceof Error ? error.message : String(error);
+    onWarning(`⚠️  ${message} — emitting z.unknown()`);
+  };
 
   const objectSchema = (type: Type): string => {
     const properties = checker.getPropertiesOfType(type);
@@ -36,13 +54,21 @@ export const createZodSchemaConverter = (checker: Checker): ZodSchemaConverter =
     const propertyTypes = properties.length > 0 ? checker.getTypeOfSymbol(properties) : [];
     const fields = properties.map((property, index) => {
       const propertyType = propertyTypes[index];
-      if (!propertyType) throw new Error(`Cannot resolve the type of property ${property.name}`);
+      if (!propertyType) {
+        if (onUnresolved === "error") throw new Error(`Cannot resolve the type of property ${property.name}`);
+        warn(`Cannot resolve the type of property ${property.name}`);
+        return `${propertyKey(property.name)}: z.unknown()`;
+      }
       try {
         const schema =
           property.flags & SymbolFlags.Optional ? `${definedSchema(propertyType)}.optional()` : convert(propertyType);
         return `${propertyKey(property.name)}: ${schema}`;
       } catch (error) {
-        throw new Error(`Cannot generate a Zod schema for property ${property.name}`, { cause: error });
+        if (onUnresolved === "error") {
+          throw new Error(`Cannot generate a Zod schema for property ${property.name}`, { cause: error });
+        }
+        warn(error);
+        return `${propertyKey(property.name)}: z.unknown()`;
       }
     });
     return `z.strictObject({ ${fields.join(", ")} })`;
@@ -125,13 +151,21 @@ export const createZodSchemaConverter = (checker: Checker): ZodSchemaConverter =
     const cached = memo.get(type.id);
     if (cached !== undefined) return cached;
     if (inProgress.has(type.id)) {
-      throw new Error(`Cannot generate a Zod schema for recursive type: ${checker.typeToString(type)}`);
+      const error = new Error(`Cannot generate a Zod schema for recursive type: ${checker.typeToString(type)}`);
+      if (onUnresolved === "error") throw error;
+      warn(error);
+      return "z.unknown()";
     }
     inProgress.add(type.id);
     try {
       const schema = convertUncached(type);
       memo.set(type.id, schema);
       return schema;
+    } catch (error) {
+      if (onUnresolved === "error") throw error;
+      warn(error);
+      memo.set(type.id, "z.unknown()");
+      return "z.unknown()";
     } finally {
       inProgress.delete(type.id);
     }

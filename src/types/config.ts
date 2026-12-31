@@ -8,6 +8,13 @@ export type ParamTypeMap = {
 export type ContractMode = "auto" | "external" | "internal";
 
 /**
+ * How the generator handles a schema type it cannot resolve.
+ * `warn` emits `z.unknown()` for that schema and logs a warning instead of aborting generation,
+ * which keeps `generate` working when a workspace dependency is stale or not built yet.
+ */
+export type UnresolvedSchemaMode = "error" | "warn";
+
+/**
  * Configuration options for route generation
  */
 export interface RouteConfig {
@@ -44,4 +51,10 @@ export interface RouteConfig {
   contractMode?: ContractMode;
   /** Additional imports to include in generated file */
   imports?: string[];
+  /**
+   * What to do when a schema type can't be resolved, for example when a workspace package's types
+   * aren't built yet. `warn` emits `z.unknown()` for the offending schema and continues; `error`
+   * aborts generation. Defaults to `error`.
+   */
+  onUnresolvedSchema?: UnresolvedSchemaMode;
 }

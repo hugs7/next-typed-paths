@@ -11,6 +11,7 @@ import { Node, Project, SourceFile } from "ts-morph";
 import { PAGE_FILE_NAME, ROUTE_FILE_EXTENSIONS, ROUTE_FILE_NAME } from "@/constants";
 import { ResolvedContractMethod, resolveRouteContractsSchemas } from "@/contractType";
 import { RouteNode } from "@/runtime";
+import type { UnresolvedSchemaMode } from "@/types";
 
 export type RouteContractReference = {
   methods: ResolvedContractMethod[];
@@ -252,6 +253,7 @@ export const generateRouteManifest = async (
   discoverContracts: boolean = true,
   emitContractSchemas: boolean = true,
   contractCache?: RouteContractCache,
+  onUnresolvedSchema?: UnresolvedSchemaMode,
 ): Promise<RouteManifest> => {
   const resolvedPath = resolve(inputDir);
   const pendingContracts: PendingRouteContract[] = [];
@@ -277,6 +279,7 @@ export const generateRouteManifest = async (
         resolveRouteContractsSchemas(
           unresolvedContracts.map((contract) => contract.sourcePath),
           findTsConfigFilePath(resolvedPath),
+          onUnresolvedSchema,
         ).map((contract, index) => [unresolvedContracts[index]!.sourcePath, contract.methods]),
       )
     : new Map<string, ResolvedContractMethod[]>();

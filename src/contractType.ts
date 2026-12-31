@@ -1,6 +1,7 @@
 import { API, type Checker, type Type, TypeFlags } from "@typescript/native/unstable/sync";
 import { basename, dirname, join, relative } from "path";
 
+import type { UnresolvedSchemaMode } from "@/types";
 import { createZodSchemaConverter } from "@/zodSchema";
 
 const TYPE_HELPERS = `
@@ -81,11 +82,13 @@ const getPropertyTypes = (checker: Checker, types: Type[]): { name: string; type
  *
  * @param routeFilePaths - Absolute paths of route files exporting a `routeContract`
  * @param tsConfigFilePath - tsconfig.json providing compiler options and module resolution, if any
+ * @param onUnresolvedSchema - How to handle a schema type that can't be resolved (defaults to `error`)
  * @returns The resolved contracts, in the order of `routeFilePaths`
  */
 export const resolveRouteContractsSchemas = (
   routeFilePaths: string[],
   tsConfigFilePath?: string,
+  onUnresolvedSchema?: UnresolvedSchemaMode,
 ): ResolvedRouteContract[] => {
   const [firstRoute] = routeFilePaths;
   if (!firstRoute) return [];
@@ -124,7 +127,7 @@ export const resolveRouteContractsSchemas = (
     const project = api.updateSnapshot({ openProjects: [configPath] }).getProject(configPath);
     if (!project) throw new Error(`Failed to load a TypeScript project for ${configPath}`);
     const { checker } = project;
-    const toZodSchema = createZodSchemaConverter(checker);
+    const toZodSchema = createZodSchemaConverter(checker, { onUnresolved: onUnresolvedSchema });
 
     const contractTypes = checker.getTypeAtPosition(helperPath, aliasPositions).map((type, index) => {
       if (!type || type.flags & TypeFlags.Any) {
